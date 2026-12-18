@@ -1,0 +1,32 @@
+Stream: 20,000 events, 5 sensors, 1 hour, 60-second tumbling windows
+  6,849 events (34.2%) arrive after a newer event; delays: 85% 0-3s, 12% ~20s average, 3% 60-180s
+
+== 1. Why processing-order windows are wrong: ignore watermarks (out_of_orderness=0, lateness=0)
+  events counted 18,504 of 20,000; dropped to side output 1,496 (7.5%); windows with the exact batch count 7/300
+
+== 2. Trade-off table (60s tumbling windows). Compare every setting to the batch result
+  columns: events counted | % of events | windows exact | on-time results later corrected | corrections emitted | avg result delay (stream-time seconds between window end and its first result)
+  out_of_orderness allowed_lateness  counted       %     exact wrong first  updates   delay
+                0s               0s   18,504  92.52%    7/300          293        0    0.2s
+                5s               0s   18,843  94.22%    9/300          291        0    5.1s
+               30s               0s   19,279  96.39%   34/300          266        0   30.2s
+              200s               0s   20,000 100.00%  300/300            0        0  200.0s
+                0s             200s   20,000 100.00%  300/300          293    1,496    0.2s
+                5s              60s   19,556  97.78%   79/300          291      713    5.1s
+                5s             200s   20,000 100.00%  300/300          291    1,157    5.1s
+  Reading it: a bigger watermark delay buys completeness but every result arrives later; allowed lateness keeps the
+  results fast and fixes them afterwards (at the price of consumers having to accept corrections).
+
+== 3. Sliding windows: 120s windows every 30s, each event lands in 4 windows
+  windows=615, exact vs batch=True, dropped=0
+
+== 4. Session windows (gap 20s) for one user clicking in bursts
+  session [100, 132) clicks=3  (end = last click + 20s gap)
+  session [170, 195) clicks=2  (end = last click + 20s gap)
+  session [300, 330) clicks=2  (end = last click + 20s gap)
+  late side output: [126]
+  late event at t=120 bridges sessions at t=100 and t=140 -> [(100, 165, 3)]
+
+== 5. What the side output holds (setting: out_of_orderness=5, allowed_lateness=0)
+  1,157 events were too late for their window; they are kept for audit/reprocessing, not discarded silently
+  re-aggregating them offline restores the exact batch totals: True (nothing is lost, only delayed)

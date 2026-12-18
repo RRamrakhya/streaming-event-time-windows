@@ -1,0 +1,6 @@
+flowchart LR
+  SRC["Event stream<br/>out of order, late events"] --> OP["WindowOperator<br/>tumbling / sliding / session"]
+  OP --> WM{"watermark<br/>= max event time - allowed lateness"}
+  WM -->|"window end <= watermark"| EMIT["emit final result"]
+  WM -->|"event older than watermark"| LATE["late side output<br/>counted, not silently dropped"]
+  EMIT --> TRUTH["compare with batch_truth()"]
